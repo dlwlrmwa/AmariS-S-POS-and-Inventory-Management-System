@@ -58,7 +58,18 @@ export function POSInterface() {
   // Left-handed mode preference
   const [isLeftHanded, setIsLeftHanded] = useState(false)
 
+  // Toast state
+  const [toast, setToast] = useState<{ message: string; visible: boolean }>({ message: "", visible: false })
+
+  // Clear cart confirmation dialog
+  const [isClearCartDialogOpen, setIsClearCartDialogOpen] = useState(false)
+
   const receiptRef = useRef<HTMLDivElement>(null)
+
+  const showToast = (message: string) => {
+    setToast({ message, visible: true })
+    setTimeout(() => setToast({ message: "", visible: false }), 4000)
+  }
 
   const loadProducts = async () => {
     try {
@@ -78,12 +89,10 @@ export function POSInterface() {
 
   useEffect(() => {
     loadProducts()
-    // Load left-handed preference from localStorage
     const savedLeftHanded = localStorage.getItem("isLeftHanded") === "true"
     setIsLeftHanded(savedLeftHanded)
   }, [])
 
-  // Calculate change when cash received changes
   useEffect(() => {
     const cash = parseFloat(cashReceived) || 0
     const total = getTotalAmount()
@@ -148,7 +157,10 @@ export function POSInterface() {
     setCart((prev: CartItem[]) => prev.filter((item: CartItem) => item.id !== id))
   }
 
-  const clearCart = () => setCart([])
+  const clearCart = () => {
+    setCart([])
+    setIsClearCartDialogOpen(false)
+  }
 
   const getTotalAmount = () => cart.reduce((total: number, item: CartItem) => total + item.price * item.quantity, 0)
   const VAT_RATE = 0.12
@@ -169,7 +181,6 @@ export function POSInterface() {
   const handleCheckout = async () => {
     if (cart.length === 0) return
 
-    // For cash payments, validate cash received
     if (paymentType === "Cash") {
       const cash = parseFloat(cashReceived) || 0
       const total = getTotalAmount()
@@ -189,6 +200,7 @@ export function POSInterface() {
         user ? parseInt(user.id) : undefined
       )
       setReceipt(saleData)
+      showToast(`Sale recorded successfully — TXN-${String(saleData.id).padStart(4, "0")}`)
       setIsReceiptModalOpen(true)
       clearCart()
       setCashReceived("")
@@ -216,7 +228,6 @@ export function POSInterface() {
       return
     }
 
-    // Create receipt HTML content for 58mm thermal printer
     const receiptHTML = `
       <!DOCTYPE html>
       <html>
@@ -276,7 +287,6 @@ export function POSInterface() {
       </head>
       <body>
         <div class="receipt">
-          <!-- Header -->
           <div class="text-center mb-3">
             <p class="text-xl mb-1">Amari's Scoops</p>
             <p class="text-xs mb-1">&amp; Savours</p>
@@ -284,8 +294,6 @@ export function POSInterface() {
             <p class="text-xs">Davao City 8000</p>
             <p class="text-xs font-semibold mt-2">Official Receipt</p>
           </div>
-
-          <!-- Transaction Info -->
           <div class="border-dashed"></div>
           <div class="space-y-1 mb-3 text-xs">
             <div class="flex justify-between">
@@ -305,8 +313,6 @@ export function POSInterface() {
               <span>${receipt?.paymentMethod}${receipt?.paymentSubMethod ? ` (${receipt.paymentSubMethod})` : ''}</span>
             </div>
           </div>
-
-          <!-- Items -->
           <div class="border-dashed"></div>
           <div class="py-2 space-y-2">
             ${receipt?.items?.map((item: any) => `
@@ -319,8 +325,6 @@ export function POSInterface() {
               </div>
             `).join('')}
           </div>
-
-          <!-- Totals -->
           <div class="border-dashed"></div>
           <div class="space-y-1 text-xs mb-2">
             <div class="flex justify-between">
@@ -347,8 +351,6 @@ export function POSInterface() {
               </div>
             ` : ''}
           </div>
-
-          <!-- Footer -->
           <div class="text-center mt-3">
             <p class="text-xs">Thank you for your</p>
             <p class="text-xs">purchase!</p>
@@ -360,7 +362,6 @@ export function POSInterface() {
 
     printWindow.document.write(receiptHTML)
     printWindow.document.close()
-
     setTimeout(() => {
       printWindow.print()
     }, 250)
@@ -393,7 +394,13 @@ export function POSInterface() {
                 <div className="flex-1">
                   <div className="flex items-start justify-between mb-1">
                     <h4 className="font-medium text-sm leading-tight">{item.name}</h4>
-                    <Button variant="ghost" size="sm" onClick={() => removeFromCart(item.id)} className="h-6 w-6 p-0">
+                    {/* Per-item remove: small ghost X button */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeFromCart(item.id)}
+                      className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                    >
                       <X className="h-3 w-3" />
                     </Button>
                   </div>
@@ -603,15 +610,14 @@ export function POSInterface() {
 
                     <div className="flex-1"></div>
 
-                    {/* Confirm button at bottom of right side */}
-                    <div className="mt-auto pt-4 flex justify-center">
+                    <div className="mt-auto pt-0.5 flex justify-center">
                       <Button
                         onClick={handleCheckout}
                         disabled={isProcessing || (paymentType === "Cash" && (!cashReceived || change < 0))}
                         className="w-auto px-8"
                         size="lg"
                       >
-                        {isProcessing ? "Processing..." : (paymentType === 'Cash' ? 'Confirm Payment' : 'Confirm Payment')}
+                        {isProcessing ? "Processing..." : "Confirm Payment"}
                       </Button>
                     </div>
                   </div>
@@ -681,6 +687,7 @@ export function POSInterface() {
 
   return (
     <div className={`flex flex-col lg:flex-row h-full overflow-hidden bg-background ${isLeftHanded ? 'lg:flex-row-reverse' : ''}`}>
+
       {/* Product Grid Section */}
       <div className="flex-1 p-4 md:p-6 lg:p-8 flex flex-col min-w-0 h-full overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center gap-4 mb-6">
@@ -712,8 +719,7 @@ export function POSInterface() {
             {filteredProducts.map((product: Product) => (
               <Card
                 key={product.id}
-                className={`cursor-pointer hover:shadow-md transition-shadow h-full ${product.stock === 0 ? 'opacity-50 cursor-not-allowed' : ''
-                  }`}
+                className={`cursor-pointer hover:shadow-md transition-shadow h-full ${product.stock === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
                 onClick={() => product.stock > 0 && addToCart(product)}
               >
                 <CardContent className="p-3 md:p-4 flex flex-col h-full relative">
@@ -784,19 +790,53 @@ export function POSInterface() {
       </div>
 
       {/* Large screens: persistent cart sidebar */}
-
       <div className={`hidden lg:flex w-full lg:w-80 xl:w-96 bg-card flex-col h-full min-h-0 ${isLeftHanded ? 'border-r border-border' : 'border-l border-border'}`}>
         <div className="flex items-center justify-between p-6 border-b">
           <h2 className="text-xl font-bold">Cart</h2>
           {cart.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={clearCart}>
-              <Trash2 className="h-4 w-4" />
+            // Clear cart button — visually distinct: destructive outline, labeled
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsClearCartDialogOpen(true)}
+              className="text-destructive border-destructive/40 hover:bg-destructive hover:text-destructive-foreground gap-1.5 text-xs px-3"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear
             </Button>
           )}
         </div>
         <CartContent />
       </div>
 
+      {/* Clear Cart Confirmation Dialog */}
+      <Dialog open={isClearCartDialogOpen} onOpenChange={setIsClearCartDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Clear Cart
+            </DialogTitle>
+            <DialogDescription>
+              Remove all {getTotalItems()} item{getTotalItems() !== 1 ? "s" : ""} from the cart? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setIsClearCartDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={clearCart}
+            >
+              Yes, clear cart
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Receipt Modal */}
       <Dialog open={isReceiptModalOpen} onOpenChange={setIsReceiptModalOpen}>
@@ -808,6 +848,17 @@ export function POSInterface() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Toast Notification */}
+      {toast.visible && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-3 px-5 py-3 bg-green-600 text-white text-sm font-medium rounded-full shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          {toast.message}
+        </div>
+      )}
+
     </div>
   )
 }

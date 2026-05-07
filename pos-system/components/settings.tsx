@@ -49,6 +49,11 @@ export function Settings() {
     role: "cashier" as "cashier" | "manager" | "admin",
   })
 
+  // Field-level validation errors
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Track which fields have been touched (interacted with)
+  const [touchedFields, setTouchedFields] = useState<Set<string>>(new Set())
+
   const [editingUser, setEditingUser] = useState<any>(null)
   const [deleteUserId, setDeleteUserId] = useState<number | null>(null)
   const [selectedAuditAction, setSelectedAuditAction] = useState("all")
@@ -59,11 +64,73 @@ export function Settings() {
   const [selectedLogs, setSelectedLogs] = useState<Set<number>>(new Set())
   const [isLeftHanded, setIsLeftHanded] = useState(false)
 
+  // Validation rules per field
+  const validateField = (field: string, value: string): string => {
+    switch (field) {
+      case "firstName":
+        if (!value.trim()) return "First name is required"
+        if (value.trim().length < 2) return "Must be at least 2 characters"
+        return ""
+      case "lastName":
+        if (!value.trim()) return "Last name is required"
+        if (value.trim().length < 2) return "Must be at least 2 characters"
+        return ""
+      case "username":
+        if (!value.trim()) return "Username is required"
+        if (value.trim().length < 3) return "Must be at least 3 characters"
+        if (!/^[a-zA-Z0-9_]+$/.test(value)) return "Only letters, numbers, and underscores allowed"
+        return ""
+      case "password":
+        if (!value) return "Password is required"
+        if (value.length < 6) return "Must be at least 6 characters"
+        return ""
+      case "email":
+        if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Enter a valid email address"
+        return ""
+      case "phone":
+        if (value && !/^[0-9+\-\s()]{7,15}$/.test(value)) return "Enter a valid phone number"
+        return ""
+      default:
+        return ""
+    }
+  }
+
+  // Validate all required fields and return true if form is valid
+  const validateAllFields = (): boolean => {
+    const requiredFields = ["firstName", "lastName", "username", "password"]
+    const optionalFields = ["email", "phone"]
+    const errors: Record<string, string> = {}
+
+    for (const field of [...requiredFields, ...optionalFields]) {
+      const value = newUser[field as keyof typeof newUser]
+      const error = validateField(field, value)
+      if (error) errors[field] = error
+    }
+
+    setFieldErrors(errors)
+    // Mark all required fields as touched so errors show
+    setTouchedFields(new Set([...requiredFields, ...optionalFields]))
+    return Object.keys(errors).length === 0
+  }
+
+  const handleNewUserFieldChange = (field: string, value: string) => {
+    setNewUser((prev) => ({ ...prev, [field]: value }))
+    setTouchedFields((prev) => new Set(prev).add(field))
+    const error = validateField(field, value)
+    setFieldErrors((prev) => ({ ...prev, [field]: error }))
+  }
+
+  const handleNewUserBlur = (field: string) => {
+    setTouchedFields((prev) => new Set(prev).add(field))
+    const value = newUser[field as keyof typeof newUser]
+    const error = validateField(field, value)
+    setFieldErrors((prev) => ({ ...prev, [field]: error }))
+  }
+
   useEffect(() => {
     setIsAdminUser(user?.role === "admin")
     loadUsers()
     loadAuditLogs()
-    // Load left-handed preference from localStorage
     const savedLeftHanded = localStorage.getItem("isLeftHanded") === "true"
     setIsLeftHanded(savedLeftHanded)
   }, [user])
@@ -117,11 +184,9 @@ export function Settings() {
   }
 
   const handleAddUser = async () => {
+    if (!validateAllFields()) return
+
     const { firstName, lastName, username, password, role, email, phone } = newUser
-    if (!firstName || !lastName || !username || !password || !role) {
-      alert("Please fill in all required fields for the new user.")
-      return
-    }
 
     try {
       const { error } = await supabase.from("users").insert([
@@ -147,6 +212,8 @@ export function Settings() {
         phone: "",
         role: "cashier",
       })
+      setFieldErrors({})
+      setTouchedFields(new Set())
       loadUsers()
       loadAuditLogs()
     } catch (error: any) {
@@ -286,6 +353,23 @@ export function Settings() {
     }
   }
 
+  // Helper: show error only if field has been touched
+  const getFieldError = (field: string) =>
+    touchedFields.has(field) ? fieldErrors[field] : ""
+
+  // Helper: is the form submittable (no errors on required fields, all required filled)
+  const isFormValid =
+    newUser.firstName.trim() &&
+    newUser.lastName.trim() &&
+    newUser.username.trim() &&
+    newUser.password.trim() &&
+    !fieldErrors.firstName &&
+    !fieldErrors.lastName &&
+    !fieldErrors.username &&
+    !fieldErrors.password &&
+    !fieldErrors.email &&
+    !fieldErrors.phone
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -308,71 +392,131 @@ export function Settings() {
                 <Plus className="h-5 w-5" />
                 <span>Create New User</span>
               </CardTitle>
-              <CardDescription>Add a new staff member to the system</CardDescription>
+              <CardDescription>
+                Add a new staff member to the system.{" "}
+                <span className="text-destructive font-medium">*</span> Required fields.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+
+              {/* First Name + Last Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First Name</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="firstName">
+                    First Name <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="firstName"
                     value={newUser.firstName}
-                    onChange={handleInputChange}
+                    onChange={(e) => handleNewUserFieldChange("firstName", e.target.value)}
+                    onBlur={() => handleNewUserBlur("firstName")}
                     placeholder="Eliza"
+                    className={getFieldError("firstName") ? "border-destructive focus-visible:ring-destructive" : ""}
                   />
+                  {getFieldError("firstName") && (
+                    <p className="text-xs text-destructive">{getFieldError("firstName")}</p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last Name</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="lastName">
+                    Last Name <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="lastName"
                     value={newUser.lastName}
-                    onChange={handleInputChange}
+                    onChange={(e) => handleNewUserFieldChange("lastName", e.target.value)}
+                    onBlur={() => handleNewUserBlur("lastName")}
                     placeholder="Abing"
+                    className={getFieldError("lastName") ? "border-destructive focus-visible:ring-destructive" : ""}
                   />
+                  {getFieldError("lastName") && (
+                    <p className="text-xs text-destructive">{getFieldError("lastName")}</p>
+                  )}
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="username">Username</Label>
+
+              {/* Username */}
+              <div className="space-y-1">
+                <Label htmlFor="username">
+                  Username <span className="text-destructive">*</span>
+                </Label>
                 <Input
                   id="username"
                   placeholder="elizaabing"
                   value={newUser.username}
-                  onChange={handleInputChange}
+                  onChange={(e) => handleNewUserFieldChange("username", e.target.value)}
+                  onBlur={() => handleNewUserBlur("username")}
+                  className={getFieldError("username") ? "border-destructive focus-visible:ring-destructive" : ""}
                 />
+                {getFieldError("username") ? (
+                  <p className="text-xs text-destructive">{getFieldError("username")}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Letters, numbers, and underscores only</p>
+                )}
               </div>
-              <div className="space-y-2">
+
+              {/* Email */}
+              <div className="space-y-1">
                 <Label htmlFor="email">Email</Label>
                 <Input
                   id="email"
                   type="email"
                   placeholder="eliza@example.com"
                   value={newUser.email}
-                  onChange={handleInputChange}
+                  onChange={(e) => handleNewUserFieldChange("email", e.target.value)}
+                  onBlur={() => handleNewUserBlur("email")}
+                  className={getFieldError("email") ? "border-destructive focus-visible:ring-destructive" : ""}
                 />
+                {getFieldError("email") && (
+                  <p className="text-xs text-destructive">{getFieldError("email")}</p>
+                )}
               </div>
-              <div className="space-y-2">
+
+              {/* Phone */}
+              <div className="space-y-1">
                 <Label htmlFor="phone">Phone</Label>
                 <Input
                   id="phone"
                   placeholder="+63 908 818 4444"
                   value={newUser.phone}
-                  onChange={handleInputChange}
+                  onChange={(e) => handleNewUserFieldChange("phone", e.target.value)}
+                  onBlur={() => handleNewUserBlur("phone")}
+                  className={getFieldError("phone") ? "border-destructive focus-visible:ring-destructive" : ""}
                 />
+                {getFieldError("phone") && (
+                  <p className="text-xs text-destructive">{getFieldError("phone")}</p>
+                )}
               </div>
+
+              {/* Password + Role */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="password">
+                    Password <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="password"
                     type="password"
                     placeholder="Enter password"
                     value={newUser.password}
-                    onChange={handleInputChange}
+                    onChange={(e) => handleNewUserFieldChange("password", e.target.value)}
+                    onBlur={() => handleNewUserBlur("password")}
+                    className={getFieldError("password") ? "border-destructive focus-visible:ring-destructive" : ""}
                   />
+                  {getFieldError("password") ? (
+                    <p className="text-xs text-destructive">{getFieldError("password")}</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Minimum 6 characters</p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="role">Role</Label>
-                  <Select value={newUser.role} onValueChange={handleRoleChange}>
+                <div className="space-y-1">
+                  <Label htmlFor="role">
+                    Role <span className="text-destructive">*</span>
+                  </Label>
+                  <Select
+                    value={newUser.role}
+                    onValueChange={(v) => handleRoleChange(v as "cashier" | "manager" | "admin")}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
@@ -384,9 +528,15 @@ export function Settings() {
                   </Select>
                 </div>
               </div>
-              <Button onClick={handleAddUser} className="whitespace-nowrap">
+
+              <Button
+                onClick={handleAddUser}
+                className="whitespace-nowrap"
+                disabled={!!touchedFields.size && !isFormValid}
+              >
                 Create User
               </Button>
+
             </CardContent>
           </Card>
 
@@ -544,9 +694,7 @@ export function Settings() {
                     </div>
                     <Button
                       size="sm"
-                      onClick={() => {
-                        setSelectedUserInfo(userItem)
-                      }}
+                      onClick={() => setSelectedUserInfo(userItem)}
                       className="ml-4 whitespace-nowrap"
                     >
                       View Information
@@ -608,12 +756,8 @@ export function Settings() {
                 </div>
               </div>
             </div>
-
             <DialogFooter className="flex gap-2 justify-end">
-              <Button
-                variant="outline"
-                onClick={() => setSelectedUserInfo(null)}
-              >
+              <Button variant="outline" onClick={() => setSelectedUserInfo(null)}>
                 Close
               </Button>
               <Button
@@ -649,9 +793,7 @@ export function Settings() {
                 <Input
                   id="edit-name"
                   value={editingUser.name || ""}
-                  onChange={(e) =>
-                    setEditingUser({ ...editingUser, name: e.target.value })
-                  }
+                  onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
@@ -660,9 +802,7 @@ export function Settings() {
                   id="edit-email"
                   type="email"
                   value={editingUser.email || ""}
-                  onChange={(e) =>
-                    setEditingUser({ ...editingUser, email: e.target.value })
-                  }
+                  onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
@@ -670,18 +810,14 @@ export function Settings() {
                 <Input
                   id="edit-phone"
                   value={editingUser.phone || ""}
-                  onChange={(e) =>
-                    setEditingUser({ ...editingUser, phone: e.target.value })
-                  }
+                  onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-role">Role</Label>
                 <Select
                   value={editingUser.role || ""}
-                  onValueChange={(value) =>
-                    setEditingUser({ ...editingUser, role: value })
-                  }
+                  onValueChange={(value) => setEditingUser({ ...editingUser, role: value })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select role" />
@@ -725,7 +861,6 @@ export function Settings() {
                   <Trash2 className="h-4 w-4" />
                   Delete User
                 </Button>
-
                 <AlertDialogContent>
                   <AlertDialogHeader>
                     <AlertDialogDescription>
@@ -733,27 +868,24 @@ export function Settings() {
                       <span className="font-semibold">{selectedUserInfo.name}</span>? This action cannot be undone.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
-
                   <AlertDialogAction
                     onClick={handleDeleteUser}
                     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                   >
                     Delete
                   </AlertDialogAction>
-
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                 </AlertDialogContent>
               </AlertDialog>
               <Button
                 onClick={() => {
-                  handleUpdateUser();
-                  setShowEditDialog(false);
+                  handleUpdateUser()
+                  setShowEditDialog(false)
                 }}
               >
                 Save Changes
               </Button>
             </DialogFooter>
-
           </DialogContent>
         )}
       </Dialog>
@@ -878,4 +1010,3 @@ export function Settings() {
     </div>
   )
 }
-

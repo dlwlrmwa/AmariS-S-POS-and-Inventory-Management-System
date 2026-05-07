@@ -248,7 +248,6 @@ export function InventoryManagement() {
   const handleDeleteProduct = async (id: number) => {
     if (confirm("Are you sure you want to delete this product?")) {
       try {
-        // Delete the product only, keep sales history intact
         await deleteProduct(id)
         await loadProducts()
         alert("Product deleted successfully!")
@@ -303,8 +302,8 @@ export function InventoryManagement() {
   }
 
   const getStockStatus = (item: Product | Ingredient) => {
-    const stock = 'stock' in item ? item.stock : item.current_stock;
-    const minStock = 'minStock' in item ? item.minStock : item.minimum_stock;
+    const stock = 'stock' in item ? item.stock : item.current_stock
+    const minStock = 'minStock' in item ? item.minStock : item.minimum_stock
 
     if (stock === 0) return { label: "Out of Stock", variant: "destructive" as const }
     if (stock <= minStock) return { label: "Low Stock", variant: "destructive" as const }
@@ -337,7 +336,6 @@ export function InventoryManagement() {
       </div>
     )
   }
-
 
   return (
     <div className="p-4 md:p-6 space-y-6">
@@ -451,16 +449,12 @@ export function InventoryManagement() {
                   Add Ingredient
                 </Button>
               </DialogTrigger>
-
               <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Add New Ingredient</DialogTitle>
                   <DialogDescription>Enter the details for the new ingredient or raw materials.</DialogDescription>
                 </DialogHeader>
-
                 <div className="space-y-4 p-1">
-                  {/* Ingredient Name */}
-
                   <div className="space-y-2">
                     <Label htmlFor="ingredient-name">Ingredient Name</Label>
                     <Input
@@ -469,20 +463,8 @@ export function InventoryManagement() {
                       onChange={(e) => setNewIngredient({ ...newIngredient, name: e.target.value })}
                       placeholder="e.g., Flour, Sugar"
                     />
-
-
-
-
-
-
-
-
-
                   </div>
-
-                  {/* Unit + Stock */}
                   <div className="grid grid-cols-2 gap-4">
-                    {/* Unit (Dropdown) */}
                     <div className="space-y-2">
                       <Label htmlFor="ingredient-unit">Unit</Label>
                       <Select
@@ -501,8 +483,6 @@ export function InventoryManagement() {
                         </SelectContent>
                       </Select>
                     </div>
-
-                    {/* Current Stock */}
                     <div className="space-y-2">
                       <Label htmlFor="ingredient-stock">Current Stock</Label>
                       <Input
@@ -519,8 +499,6 @@ export function InventoryManagement() {
                       />
                     </div>
                   </div>
-
-                  {/* Minimum Stock */}
                   <div className="space-y-2">
                     <Label htmlFor="ingredient-min-stock">Min Stock</Label>
                     <Input
@@ -536,9 +514,6 @@ export function InventoryManagement() {
                       placeholder=""
                     />
                   </div>
-
-
-                  {/* added date */}
                   <div className="space-y-2">
                     <Label htmlFor="ingredient-added">Date Added</Label>
                     <Input
@@ -553,45 +528,26 @@ export function InventoryManagement() {
                       }
                     />
                   </div>
-
-
-                  {/* Submit Button */}
                   <Button onClick={handleAddIngredient} className="w-full">
                     Add Ingredient
                   </Button>
-
-
-
-
-
-
-
-
-
-
                 </div>
               </DialogContent>
             </Dialog>
           )}
-
-
-
-
-
-
-
-
         </div>
       </div>
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="products" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Products</TabsTrigger>
           <TabsTrigger value="ingredients" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Ingredients</TabsTrigger>
         </TabsList>
+
+        {/* ── Products Tab ──────────────────────────────────────────────────── */}
         <TabsContent value="products">
           <Card>
             <div className="flex flex-col md:flex-row gap-3 px-4 pb-2">
-              {/* Search */}
               <div className="relative w-full md:w-1/2">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -602,8 +558,6 @@ export function InventoryManagement() {
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
-
-              {/* Category Filter */}
               <Select value={selectedCategory} onValueChange={setSelectedCategory}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter Category" />
@@ -620,7 +574,6 @@ export function InventoryManagement() {
 
             <CardContent>
               <div className="relative w-full overflow-auto">
-
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -628,7 +581,13 @@ export function InventoryManagement() {
                       <TableHead>SKU</TableHead>
                       <TableHead>Category</TableHead>
                       <TableHead>Price</TableHead>
-                      <TableHead>Stock</TableHead>
+                      {/* ── Updated stock header ── */}
+                      <TableHead>
+                        <span className="block">Stock</span>
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          current / min
+                        </span>
+                      </TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Actions</TableHead>
                     </TableRow>
@@ -636,16 +595,13 @@ export function InventoryManagement() {
 
                   <TableBody>
                     {products
-                      // 🔍 Search filter
                       .filter((p) =>
                         p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                         p.sku.toLowerCase().includes(searchTerm.toLowerCase())
                       )
-                      // 🏷 Category filter
                       .filter((p) =>
                         selectedCategory === "All" ? true : p.category === selectedCategory
                       )
-                      // 🔢 Sort by SKU
                       .sort((a, b) => a.sku.localeCompare(b.sku))
                       .map((product) => {
                         const status = getStockStatus(product)
@@ -663,40 +619,31 @@ export function InventoryManagement() {
                                 </div>
                               </div>
                             </TableCell>
-
                             <TableCell className="font-mono text-sm">{product.sku}</TableCell>
                             <TableCell>{product.category}</TableCell>
                             <TableCell>₱{product.price.toFixed(2)}</TableCell>
-
                             <TableCell>
                               <div className="flex items-center space-x-2">
                                 <span className="font-medium">{product.stock}</span>
-                                <span className="text-muted-foreground text-sm">/ {product.minStock} min</span>
+                                <span className="text-muted-foreground text-sm">/ {product.minStock}</span>
                               </div>
                             </TableCell>
-
                             <TableCell>
                               <Badge variant={status.variant}>{status.label}</Badge>
                             </TableCell>
-
-                            {/* Actions */}
                             <TableCell>
                               <div className="flex items-center space-x-2">
-
-                                {/* Edit Product */}
                                 <Dialog>
                                   <DialogTrigger asChild>
                                     <Button variant="ghost" size="sm" onClick={() => setEditingProduct({ ...product })}>
                                       <Edit className="h-4 w-4" />
                                     </Button>
                                   </DialogTrigger>
-
                                   <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                                     <DialogHeader>
                                       <DialogTitle>Edit Product</DialogTitle>
                                       <DialogDescription>Update product information</DialogDescription>
                                     </DialogHeader>
-
                                     {editingProduct && (
                                       <div className="space-y-4 p-1">
                                         <div className="space-y-2">
@@ -706,7 +653,6 @@ export function InventoryManagement() {
                                             onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
                                           />
                                         </div>
-
                                         <div className="space-y-2">
                                           <Label>Price</Label>
                                           <Input
@@ -720,7 +666,6 @@ export function InventoryManagement() {
                                             }
                                           />
                                         </div>
-
                                         <div className="space-y-2">
                                           <Label>Stock</Label>
                                           <Input
@@ -734,7 +679,6 @@ export function InventoryManagement() {
                                             }
                                           />
                                         </div>
-
                                         <Button onClick={handleEditProduct} className="w-full">
                                           Update Product
                                         </Button>
@@ -742,8 +686,6 @@ export function InventoryManagement() {
                                     )}
                                   </DialogContent>
                                 </Dialog>
-
-                                {/* Delete Product */}
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -751,31 +693,20 @@ export function InventoryManagement() {
                                   className="text-destructive hover:text-destructive"
                                 >
                                   <Trash2 className="h-4 w-4" />
-
-
-
-
-
-
-
-
-
-
                                 </Button>
-
                               </div>
                             </TableCell>
-
                           </TableRow>
                         )
                       })}
                   </TableBody>
                 </Table>
-
               </div>
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ── Ingredients Tab ───────────────────────────────────────────────── */}
         <TabsContent value="ingredients">
           <Card>
             <CardContent>
@@ -795,7 +726,13 @@ export function InventoryManagement() {
                     <TableRow>
                       <TableHead>Ingredient</TableHead>
                       <TableHead>Unit</TableHead>
-                      <TableHead>Stock</TableHead>
+                      {/* ── Updated stock header ── */}
+                      <TableHead>
+                        <span className="block">Stock</span>
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          current / min
+                        </span>
+                      </TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Date Added / Time</TableHead>
                       <TableHead>Last Updated</TableHead>
@@ -817,7 +754,7 @@ export function InventoryManagement() {
                             <TableCell>
                               <div className="flex items-center space-x-2">
                                 <span className="font-medium">{ingredient.current_stock}</span>
-                                <span className="text-muted-foreground text-sm">/ {ingredient.minimum_stock} min</span>
+                                <span className="text-muted-foreground text-sm">/ {ingredient.minimum_stock}</span>
                               </div>
                             </TableCell>
                             <TableCell>
@@ -894,18 +831,6 @@ export function InventoryManagement() {
           </Card>
         </TabsContent>
       </Tabs>
-
-
-
-
-
-
-
-
-
-
-
-
     </div>
   )
 }
